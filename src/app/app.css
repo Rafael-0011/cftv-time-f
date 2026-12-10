@@ -1,0 +1,319 @@
+.app-layout {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* =========================================================
+   Navbar
+   ========================================================= */
+.app-navbar {
+  background: #dff2e1;
+  color: var(--texto-preto);
+  border-bottom: 1px solid var(--verde-pastel-borda);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 2px 10px rgba(46, 125, 50, 0.06);
+}
+
+.navbar-container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0.75rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 2.35rem;
+  height: 2.35rem;
+  background: #ffffff;
+  color: var(--verde-escuro);
+  border: 1px solid var(--verde-medio);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-name {
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+  color: var(--texto-preto);
+}
+
+.brand-system {
+  font-size: 0.6875rem;
+  color: var(--verde-escuro);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+/* =========================================================
+   Desktop Navigation
+   ========================================================= */
+.navbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-md);
+  color: var(--texto-preto);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.nav-link:hover {
+  color: var(--verde-escuro);
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.nav-link.active-link {
+  color: var(--verde-escuro);
+  background: #ffffff;
+  border: 1px solid var(--verde-medio);
+  box-shadow: 0 1px 4px rgba(46, 125, 50, 0.1);
+}
+
+.navbar-user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--texto-preto);
+  background: #ffffff;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid var(--verde-pastel-borda);
+  white-space: nowrap;
+}
+
+.pulse-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background-color: var(--success-emerald);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.4);
+}
+
+.app-main-content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* =========================================================
+   Hamburger Button — oculto no desktop
+   ========================================================= */
+.hamburger-btn {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.4rem;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  z-index: 110;
+}
+
+.hamburger-line {
+  display: block;
+  width: 100%;
+  height: 2px;
+  background: var(--texto-preto);
+  border-radius: 2px;
+  transition: all 0.25s ease;
+  transform-origin: center;
+}
+
+.hamburger-btn.is-open .hamburger-line:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+.hamburger-btn.is-open .hamburger-line:nth-child(2) {
+  opacity: 0;
+}
+.hamburger-btn.is-open .hamburger-line:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+/* Item só visível dentro do menu mobile */
+.navbar-user-mobile {
+  display: none;
+}
+
+/* Overlay para fechar o menu ao clicar fora */
+.nav-overlay {
+  display: none;
+}
+
+/* =========================================================
+   RESPONSIVE: Tablets (Paisagem) / Laptops Pequenos
+   1024px - 1279px
+   ========================================================= */
+@media (max-width: 1279px) {
+  .navbar-container {
+    padding: 0.75rem 1.5rem;
+  }
+  .nav-link span {
+    font-size: 0.8125rem;
+  }
+}
+
+/* =========================================================
+   RESPONSIVE: Tablets (Retrato) — 768px - 1023px
+   ========================================================= */
+@media (max-width: 1023px) {
+  .nav-link {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.8125rem;
+    gap: 0.35rem;
+  }
+  .nav-link i {
+    font-size: 0.8rem;
+  }
+  .status-indicator {
+    font-size: 0.6875rem;
+    padding: 0.25rem 0.5rem;
+  }
+}
+
+/* =========================================================
+   RESPONSIVE: Mobile e tablets em retrato — até 1023px
+   Menu hamburger com slide-in lateral
+   ========================================================= */
+@media (max-width: 1023px) {
+  .navbar-container {
+    padding: 0.6rem 1rem;
+  }
+
+  .hamburger-btn {
+    display: flex;
+    position: relative;
+    z-index: 111;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .navbar-user {
+    display: none;
+  }
+
+  .navbar-nav {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: min(300px, calc(100vw - 3rem));
+    height: 100vh;
+    height: 100dvh;
+    background: var(--primary-deep);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 4.5rem 1rem 2rem 1rem;
+    box-shadow: -4px 0 24px rgba(0, 0, 0, 0.3);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.3s ease, visibility 0s linear 0.3s;
+    z-index: 110;
+    overflow-y: auto;
+  }
+
+  .navbar-nav.nav-open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.3s ease;
+  }
+
+  .nav-link {
+    min-height: 2.75rem;
+    padding: 0.75rem 0.875rem;
+    font-size: 0.9375rem;
+    border-radius: var(--radius-sm);
+    gap: 0.75rem;
+  }
+
+  .nav-link i {
+    font-size: 1rem;
+    width: 1.25rem;
+    text-align: center;
+  }
+
+  .navbar-user-mobile {
+    display: flex;
+    padding: 1.25rem 0.875rem 0 0.875rem;
+    margin-top: auto;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .nav-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 99;
+  }
+}
+
+/* Drawer compacto em telas estreitas */
+@media (max-width: 767px) {
+  .navbar-nav {
+    width: min(300px, calc(100vw - 2rem));
+  }
+}
+
+/* =========================================================
+   RESPONSIVE: Mobile Pequeno — 320px - 480px
+   ========================================================= */
+@media (max-width: 480px) {
+  .navbar-container {
+    padding: 0.5rem 0.75rem;
+  }
+  .brand-name {
+    font-size: 1rem;
+  }
+  .brand-system {
+    font-size: 0.625rem;
+  }
+  .brand-logo {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1rem;
+  }
+}

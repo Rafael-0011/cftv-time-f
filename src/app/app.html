@@ -1,0 +1,72 @@
+<div class="app-layout">
+  <!-- Toast Global para Notificações -->
+  <app-toast />
+
+  <!-- Navbar Superior Corporativa -->
+  <header class="app-navbar">
+    <div class="navbar-container">
+      <div class="navbar-brand">
+        <div class="brand-logo">
+          <i class="pi pi-video"></i>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Oranco CFTV</span>
+          <span class="brand-system">Sincronização DVR / NVR</span>
+        </div>
+      </div>
+
+      <!-- Botão Hamburger (Mobile) -->
+      <button
+        type="button"
+        class="hamburger-btn"
+        [class.is-open]="mobileMenuOpen()"
+        (click)="toggleMenu()"
+        [attr.aria-expanded]="mobileMenuOpen()"
+        aria-controls="primary-navigation"
+        [attr.aria-label]="mobileMenuOpen() ? 'Fechar menu de navegação' : 'Abrir menu de navegação'"
+        (keydown.escape)="closeMenu()"
+      >
+        <span class="hamburger-line"></span>
+        <span class="hamburger-line"></span>
+        <span class="hamburger-line"></span>
+      </button>
+
+      <nav
+        id="primary-navigation"
+        class="navbar-nav"
+        [class.nav-open]="mobileMenuOpen()"
+        aria-label="Navegação principal"
+        (keydown.escape)="closeMenu()"
+      >
+        <a routerLink="/sync" routerLinkActive="active-link" class="nav-link" (click)="closeMenu()">
+          <i class="pi pi-clock"></i>
+          <span>Sincronização CFTV</span>
+        </a>
+
+        <!-- Status indicator dentro do menu mobile -->
+        <div class="navbar-user-mobile">
+          <span class="status-indicator">
+            <span class="pulse-dot"></span>
+            Modo Local Ativo
+          </span>
+        </div>
+      </nav>
+
+      <div class="navbar-user">
+        <span class="status-indicator">
+          <span class="pulse-dot"></span>
+          Modo Local Ativo
+        </span>
+      </div>
+    </div>
+
+    @if (mobileMenuOpen()) {
+      <div class="nav-overlay" (click)="closeMenu()"></div>
+    }
+  </header>
+
+  <!-- Conteúdo Principal Dinâmico -->
+  <main class="app-main-content">
+    <router-outlet></router-outlet>
+  </main>
+</div>

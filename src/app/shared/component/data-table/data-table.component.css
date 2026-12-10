@@ -1,0 +1,48 @@
+.table-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.header-left { display: flex; flex-direction: column; gap: .125rem; min-width: 0; }
+.table-title { margin: 0; font-size: 1.125rem; font-weight: 700; }
+.table-subtitle { font-size: .8125rem; color: var(--text-color-secondary, #64748b); }
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+.cell-bold { font-weight: 700; }
+.cell-muted { color: var(--text-color-secondary, #64748b); font-size: .875rem; }
+.cell-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; }
+
+.row-actions { display: inline-flex; gap: .25rem; }
+
+/* ================================================================
+   RESPONSIVE — DataTable Component
+   ================================================================ */
+
+/* Tablet Retrato (768px – 1023px) */
+@media (max-width: 1023px) {
+  .table-title { font-size: 1rem; }
+  .table-subtitle { font-size: 0.75rem; }
+}
+
+/* Mobile (< 768px) */
+@media (max-width: 767px) {
+  .table-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .header-actions {
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 0.5rem;
+  }
+  .header-actions > * {
+    flex: 1 1 auto;
+  }
+  .table-title { font-size: 0.9375rem; }
+  .table-subtitle { font-size: 0.6875rem; }
+}
+
+/* Mobile Pequeno (< 480px) */
+@media (max-width: 480px) {
+  .table-title { font-size: 0.875rem; }
+  .header-actions {
+    gap: 0.35rem;
+  }
+}

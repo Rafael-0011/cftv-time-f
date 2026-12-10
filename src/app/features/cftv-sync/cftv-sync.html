@@ -1,0 +1,1088 @@
+<div class="cftv-page">
+  <!-- Cabeçalho da Página -->
+  <header class="page-header no-print">
+    <div class="header-copy">
+      <h1>Sincronização de Câmeras DVR / NVR</h1>
+      <p>
+        Calcule horários exatos entre câmeras adiantadas ou atrasadas, controle saltos de dia,
+        confira continuidade e gere relatos padronizados.
+      </p>
+    </div>
+    <div class="header-actions">
+      <app-button
+        label="Imprimir"
+        icon="pi pi-print"
+        variant="secondary"
+        appearance="outlined"
+        (clicked)="printPage()"
+      />
+      <app-button
+        label="Adicionar Câmera"
+        icon="pi pi-plus"
+        variant="primary"
+        (clicked)="openAddCamera()"
+      />
+    </div>
+  </header>
+
+  <!-- KPIs Rápidos -->
+  <section class="kpi-grid no-print" aria-label="Resumo do sistema">
+    <app-kpi-card
+      label="Referência Global"
+      [value]="globalRefFormatted()"
+      [subtext]="timeMode() === 'tempo_real' ? 'Tempo Real (ao vivo)' : 'Tempo Fixo (manual)'"
+      icon="pi-clock"
+      tone="dark-green"
+    />
+    <app-kpi-card
+      label="Câmeras / DVRs"
+      [value]="cameraCards().length"
+      format="number"
+      digits="1.0-0"
+      subtext="Cadastradas no navegador"
+      icon="pi-video"
+      tone="green"
+    />
+    <app-kpi-card
+      label="Alertas / Divergências"
+      [value]="alertsCount()"
+      format="number"
+      digits="1.0-0"
+      subtext="AM/PM (~12h) ou fora de tolerância"
+      icon="pi-exclamation-triangle"
+      [tone]="alertsCount() > 0 ? 'amber' : 'green'"
+    />
+    <app-kpi-card
+      label="Ocorrências & Relatos"
+      [value]="storage.occurrences().length + storage.reports().length"
+      format="number"
+      digits="1.0-0"
+      subtext="Salvos no histórico local"
+      icon="pi-file-edit"
+      tone="green"
+    />
+  </section>
+
+  <!-- 1. Controle de Tempo Global + 2. Calculadora Central -->
+  <section class="top-panels no-print">
+    <!-- Controle de Tempo Global -->
+    <p-card styleClass="cftv-card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <i class="pi pi-clock card-icon"></i>
+          <div>
+            <h2>Relógio Oficial (Horário Real de Referência)</h2>
+            <span class="card-sub">Hora certa de agora usada como base para comparar todas as câmeras</span>
+          </div>
+        </div>
+        <p-selectbutton
+          [options]="timeModeOptions"
+          [ngModel]="timeMode()"
+          (ngModelChange)="onTimeModeChange($event)"
+          optionLabel="label"
+          optionValue="value"
+          [allowEmpty]="false"
+        />
+      </div>
+
+      @if (timeMode() === 'tempo_real') {
+        <div class="live-clock-box">
+          <span class="live-dot" aria-hidden="true"></span>
+          <div class="live-clock-values">
+            <span class="live-date">{{ globalRef().dateIso.split('-').reverse().join('/') }}</span>
+            <strong class="live-time">{{ globalRef().time }}</strong>
+          </div>
+          <app-status-badge label="Horário real de AGORA (ao vivo)" severity="success" icon="pi-sync" />
+        </div>
+      } @else {
+        <div class="form-grid-2">
+          <app-input
+            label="Data real de referência"
+            type="text"
+            mask="dateBr"
+            placeholder="DD/MM/AAAA"
+            inputMode="numeric"
+            [maxLength]="10"
+            [ngModel]="fixedDate()"
+            (ngModelChange)="fixedDate.set($event)"
+            hint="Dia oficial usado como referência"
+          />
+          <app-input
+            label="Hora real travada (HH:MM:SS)"
+            type="text"
+            mask="time"
+            placeholder="14:30:00"
+            inputMode="numeric"
+            [maxLength]="8"
+            [ngModel]="fixedTime()"
+            (ngModelChange)="fixedTime.set($event)"
+            [hint]="fixedTimeError() ?? 'Hora oficial congelada manualmente'"
+          />
+        </div>
+      }
+    </p-card>
+
+    <!-- Painel de Sincronização (Calculadora Central) -->
+    <p-card styleClass="cftv-card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <i class="pi pi-sliders-h card-icon"></i>
+          <div>
+            <h2>Buscar Gravação (Evento no Passado / Vídeo)</h2>
+            <span class="card-sub">Informe a data e a hora que aparecem na gravação para achar o mesmo instante nas outras câmeras</span>
+          </div>
+        </div>
+        <app-button
+          label="Usar Agora"
+          icon="pi pi-refresh"
+          variant="secondary"
+          appearance="outlined"
+          size="small"
+          tooltip="Preencher com a data e hora reais de agora"
+          (clicked)="syncCalculatorToNow()"
+        />
+      </div>
+
+      <div class="calc-grid">
+        <app-select
+          label="1. De qual câmera você está vendo?"
+          [options]="sourceOptions()"
+          [ngModel]="sourceCameraId()"
+          (ngModelChange)="sourceCameraId.set($event)"
+          [filter]="storage.cameras().length > 5"
+          hint="Relógio do vídeo que está aberto"
+        />
+        <app-input
+          label="2. Data no vídeo (evento)"
+          type="text"
+          mask="dateBr"
+          placeholder="DD/MM/AAAA"
+          inputMode="numeric"
+          [maxLength]="10"
+          [ngModel]="eventDate()"
+          (ngModelChange)="eventDate.set($event)"
+          hint="Dia que aparece na gravação"
+        />
+        <app-input
+          label="3. Hora no vídeo (HH:MM:SS)"
+          type="text"
+          mask="time"
+          placeholder="00:00:00"
+          inputMode="numeric"
+          [maxLength]="8"
+          [ngModel]="eventTime()"
+          (ngModelChange)="eventTime.set($event)"
+          [hint]="eventTimeError() ?? 'Hora que aparece na gravação'"
+        />
+      </div>
+
+      <div class="calc-target-row">
+        <app-select
+          label="4. Para qual câmera você quer ir? (Destino)"
+          [options]="targetOptions()"
+          [ngModel]="targetCameraId()"
+          (ngModelChange)="targetCameraId.set($event)"
+          [filter]="storage.cameras().length > 5"
+          hint="Escolha uma câmera específica para ver o horário exato aqui mesmo"
+        />
+
+        @if (directTargetResult(); as direct) {
+          <div class="direct-result-box">
+            <div class="direct-result-info">
+              <span class="direct-result-label">
+                Coloque na câmera <strong>{{ direct.name }}</strong> ({{ direct.offsetLabel }}):
+              </span>
+              <div class="direct-result-values">
+                <strong>{{ direct.result.dateBr }} {{ direct.result.time }}</strong>
+                <app-status-badge
+                  [label]="direct.result.dayJumpLabel"
+                  [severity]="direct.result.dayDiff === 0 ? 'success' : 'contrast'"
+                  icon="pi-calendar"
+                />
+              </div>
+            </div>
+            <app-button
+              icon="pi pi-copy"
+              label="Copiar"
+              variant="primary"
+              size="small"
+              (clicked)="copyDirectTargetResult()"
+            />
+          </div>
+        } @else if (targetCameraId() === 'ALL' && isEventInputValid() && cameraCards().length > 0) {
+          <div class="direct-result-list">
+            <span class="direct-result-label">Horários convertidos para buscar em cada câmera:</span>
+            <div class="direct-chips">
+              @for (card of cameraCards(); track card.camera.id) {
+                @if (card.calculatedEvent; as ev) {
+                  <button
+                    type="button"
+                    class="direct-chip"
+                    (click)="copyCameraResult(card)"
+                    title="Clique para copiar"
+                  >
+                    <span class="chip-name">{{ card.camera.nome }}:</span>
+                    <strong>{{ ev.dateBr }} {{ ev.time }}</strong>
+                    @if (ev.dayDiff !== 0) {
+                      <span class="chip-jump">({{ ev.dayJumpLabel }})</span>
+                    }
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="calc-footer">
+        <div class="margin-group">
+          <span class="field-label-inline">Voltar margem antes do evento:</span>
+          <p-selectbutton
+            [options]="marginOptions"
+            [ngModel]="marginSeconds()"
+            (ngModelChange)="marginSeconds.set($event)"
+            optionLabel="label"
+            optionValue="value"
+            [allowEmpty]="false"
+          />
+        </div>
+
+        @if (realEventMoment(); as ev) {
+          <div class="real-moment-pill">
+            <span>Horário real em que o fato aconteceu:</span>
+            <strong>{{ ev.dateBr }} {{ ev.time }}</strong>
+          </div>
+        } @else {
+          <app-status-badge label="Aguardando data/hora válida" severity="warn" icon="pi-info-circle" />
+        }
+      </div>
+    </p-card>
+  </section>
+
+  <!-- 3. Lista / Cards de Câmeras -->
+  <section class="cameras-section">
+    <div class="section-header no-print">
+      <div>
+        <h2>Câmeras & DVRs Sincronizados</h2>
+        <p>Escolha quais câmeras colocar na comparação ou remova quando não precisar</p>
+      </div>
+      <div class="header-actions">
+        @if (storage.cameras().length > 0) {
+          <p-multiselect
+            [options]="allCameraSelectOptions()"
+            [ngModel]="activeCameraIds()"
+            (ngModelChange)="onActiveCamerasChange($event)"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Escolher câmeras..."
+            selectedItemsLabel="{0} câmeras selecionadas"
+            [maxSelectedLabels]="2"
+            [filter]="storage.cameras().length > 5"
+            appendTo="body"
+            styleClass="cftv-multiselect"
+          />
+          @if (hiddenCameraIds().length > 0) {
+            <app-button
+              label="Mostrar Todas"
+              icon="pi pi-eye"
+              variant="secondary"
+              appearance="outlined"
+              size="small"
+              (clicked)="showAllCameras()"
+            />
+          }
+          @if (activeCameraIds().length > 0) {
+            <app-button
+              label="Remover Selecionadas"
+              icon="pi pi-trash"
+              variant="danger"
+              appearance="outlined"
+              size="small"
+              (clicked)="deleteAllDialogOpen.set(true)"
+            />
+          }
+        }
+        <app-button
+          label="Adicionar Câmera"
+          icon="pi pi-plus"
+          variant="primary"
+          size="small"
+          (clicked)="openAddCamera()"
+        />
+      </div>
+    </div>
+
+    @if (storage.cameras().length === 0) {
+      <p-card styleClass="cftv-card no-print">
+        <app-empty-state
+          icon="pi-video"
+          title="Nenhuma câmera cadastrada"
+          subtitle="Adicione sua primeira câmera ou DVR informando a data/hora atual exibida no vídeo para calcular o desvio."
+        >
+          <app-button
+            label="Adicionar Primeira Câmera"
+            icon="pi pi-plus"
+            variant="primary"
+            (clicked)="openAddCamera()"
+          />
+        </app-empty-state>
+      </p-card>
+    } @else if (cameraCards().length === 0) {
+      <p-card styleClass="cftv-card no-print">
+        <app-empty-state
+          icon="pi-filter-slash"
+          title="Nenhuma câmera selecionada na comparação"
+          subtitle="Selecione as câmeras acima ou clique em Mostrar Todas para visualizar os horários."
+        >
+          <app-button
+            label="Mostrar Todas as Câmeras"
+            icon="pi pi-eye"
+            variant="primary"
+            (clicked)="showAllCameras()"
+          />
+        </app-empty-state>
+      </p-card>
+    } @else {
+      <div class="camera-cards-grid">
+        @for (card of cameraCards(); track card.camera.id) {
+          <p-card styleClass="cftv-card camera-card print-section">
+            <div class="cam-card-header">
+              <div class="cam-title-wrap">
+                <h3>{{ card.camera.nome }}</h3>
+                <div class="cam-badges">
+                  <app-status-badge
+                    [label]="'Desvio ' + card.offsetFormatted"
+                    [severity]="card.camera.offsetSegundos === 0 ? 'success' : card.camera.offsetSegundos < 0 ? 'warn' : 'info'"
+                    icon="pi-clock"
+                  />
+                  @if (card.calculatedEvent; as ev) {
+                    <app-status-badge
+                      [label]="ev.dayJumpLabel"
+                      [severity]="ev.dayDiff === 0 ? 'secondary' : 'contrast'"
+                      icon="pi-calendar"
+                    />
+                  }
+                </div>
+              </div>
+
+              <div class="cam-card-top-actions no-print">
+                <app-button
+                  icon="pi pi-eye-slash"
+                  variant="secondary"
+                  appearance="text"
+                  size="small"
+                  tooltip="Tirar da comparação (sem apagar)"
+                  (clicked)="hideCameraFromSync(card.camera.id)"
+                />
+                <app-button
+                  icon="pi pi-pencil"
+                  variant="secondary"
+                  appearance="text"
+                  size="small"
+                  tooltip="Editar câmera"
+                  (clicked)="openEditCamera(card.camera)"
+                />
+                <app-button
+                  icon="pi pi-trash"
+                  variant="danger"
+                  appearance="text"
+                  size="small"
+                  tooltip="Excluir câmera"
+                  (clicked)="confirmDeleteCamera(card.camera)"
+                />
+              </div>
+            </div>
+
+            @if (card.alertaAmPm) {
+              <div class="ampm-alert" role="alert">
+                <i class="pi pi-exclamation-triangle"></i>
+                <span>Desvio próximo de 12h: verifique possível inversão AM/PM ou fuso horário.</span>
+              </div>
+            }
+
+            <!-- Horário exato para buscar a gravação -->
+            <div class="target-time-box">
+              <span class="target-label">Onde buscar a gravação neste DVR:</span>
+              @if (card.calculatedEvent; as ev) {
+                <div class="target-value">
+                  <span class="target-date">{{ ev.dateBr }}</span>
+                  <strong class="target-clock">{{ ev.time }}</strong>
+                </div>
+              } @else {
+                <span class="target-invalid">Preencha data e hora da gravação na calculadora</span>
+              }
+            </div>
+
+            <!-- Edição rápida direto no card: ao digitar aqui, todas as outras câmeras atualizam -->
+            <div class="card-quick-sync no-print">
+              <span class="quick-sync-label">
+                @if (sourceCameraId() === card.camera.id) {
+                  Ocorrido visto nesta câmera (base ativa):
+                } @else {
+                  Ou digite o ocorrido visto nesta câmera:
+                }
+              </span>
+              <div class="form-grid-2">
+                <app-input
+                  type="text"
+                  mask="dateBr"
+                  placeholder="DD/MM/AAAA"
+                  inputMode="numeric"
+                  [maxLength]="10"
+                  [ngModel]="sourceCameraId() === card.camera.id ? eventDate() : (card.calculatedEvent?.dateBr ?? eventDate())"
+                  (ngModelChange)="onCardEventDateChange(card, $event)"
+                />
+                <app-input
+                  type="text"
+                  mask="time"
+                  placeholder="HH:MM:SS"
+                  inputMode="numeric"
+                  [maxLength]="8"
+                  [ngModel]="sourceCameraId() === card.camera.id ? eventTime() : (card.calculatedEvent?.time ?? '')"
+                  (ngModelChange)="onCardEventTimeChange(card, $event)"
+                />
+              </div>
+            </div>
+
+            <!-- Relógio atual esperado do DVR + Status de Continuidade -->
+            <div class="cam-meta-row">
+              <div class="meta-item">
+                <span class="meta-label">O que a câmera deve marcar AGORA:</span>
+                <span class="meta-val">
+                  @if (card.expectedNow; as exp) {
+                    {{ exp.dateBr }} {{ exp.time }}
+                  } @else {
+                    --/--/---- --:--:--
+                  }
+                </span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Continuidade (tol. {{ card.camera.toleranciaSegundos }}s):</span>
+                @switch (card.camera.statusContinuidade) {
+                  @case ('batendo') {
+                    <app-status-badge label="Horário batendo" severity="success" icon="pi-check-circle" />
+                  }
+                  @case ('divergente') {
+                    <app-status-badge label="Divergente" severity="danger" icon="pi-exclamation-circle" />
+                  }
+                  @default {
+                    <app-status-badge label="Pendente" severity="secondary" />
+                  }
+                }
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Última conferência:</span>
+                <span class="meta-val">{{ card.camera.ultimaConferenciaEm || 'Não conferido' }}</span>
+              </div>
+            </div>
+
+            <div class="cam-card-actions no-print">
+              <app-button
+                label="Copiar"
+                icon="pi pi-copy"
+                variant="primary"
+                size="small"
+                (clicked)="copyCameraResult(card)"
+              />
+              <app-button
+                label="Usar como base"
+                icon="pi pi-arrow-up-right"
+                variant="secondary"
+                appearance="outlined"
+                size="small"
+                (clicked)="useCameraAsBase(card)"
+              />
+              <app-button
+                label="Conferir Agora"
+                icon="pi pi-check-square"
+                variant="success"
+                appearance="outlined"
+                size="small"
+                (clicked)="openContinuityCheck(card)"
+              />
+            </div>
+          </p-card>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- 4. Área de Cópia, Impressão e Registro de Ocorrências + 5. Relato Padronizado -->
+  <section class="bottom-panels">
+    <!-- Registro de Ocorrências & Área de Cópia (WhatsApp / Bloco de Notas) -->
+    <p-card styleClass="cftv-card print-section">
+      <div class="card-head">
+        <div class="card-title-group">
+          <i class="pi pi-whatsapp card-icon"></i>
+          <div>
+            <h2>Área de Cópia, Impressão & Ocorrências</h2>
+            <span class="card-sub">Resumo pronto para WhatsApp / Bloco de Notas com histórico local</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stack-form no-print">
+        <app-input
+          label="O que ocorreu no tempo (Ocorrência)"
+          type="textarea"
+          [rows]="2"
+          placeholder="Ex.: Entrega de material no portão / Movimentação suspeita na doca"
+          [ngModel]="occurrenceNote()"
+          (ngModelChange)="occurrenceNote.set($event)"
+        />
+
+        <div class="inline-actions">
+          <app-button
+            label="Salvar Ocorrência"
+            icon="pi pi-bookmark"
+            variant="primary"
+            size="small"
+            (clicked)="saveOccurrence()"
+          />
+          <app-button
+            label="Limpar / Restaurar Auto"
+            icon="pi pi-eraser"
+            variant="secondary"
+            appearance="outlined"
+            size="small"
+            (clicked)="resetSummaryToAuto()"
+          />
+        </div>
+      </div>
+
+      <div class="summary-preview-wrap">
+        <app-input
+          label="Texto do Resumo (editável)"
+          type="textarea"
+          [rows]="8"
+          [ngModel]="activeSummaryText()"
+          (ngModelChange)="onSummaryTextChange($event)"
+        />
+
+        <div class="inline-actions no-print">
+          <app-button
+            label="Copiar Resumo"
+            icon="pi pi-copy"
+            variant="primary"
+            (clicked)="copySummary()"
+          />
+          <app-button
+            label="Imprimir"
+            icon="pi pi-print"
+            variant="secondary"
+            appearance="outlined"
+            (clicked)="printPage()"
+          />
+        </div>
+      </div>
+
+      @if (storage.occurrences().length > 0) {
+        <div class="history-box">
+          <div class="history-header">
+            <h4>Histórico de Ocorrências ({{ storage.occurrences().length }})</h4>
+            <div class="inline-actions no-print">
+              <app-button
+                label="Copiar Todas"
+                icon="pi pi-copy"
+                variant="secondary"
+                appearance="outlined"
+                size="small"
+                (clicked)="copyAllOccurrences()"
+              />
+              <app-button
+                label="Limpar"
+                icon="pi pi-trash"
+                variant="danger"
+                appearance="text"
+                size="small"
+                (clicked)="storage.limparOcorrencias()"
+              />
+            </div>
+          </div>
+
+          <ul class="history-list">
+            @for (occ of storage.occurrences(); track occ.id) {
+              <li class="history-item">
+                <div class="history-item-info">
+                  <strong>{{ occ.anotacao }}</strong>
+                  <span>{{ occ.criadoEm }} • {{ occ.cameraOrigemNome }} ({{ occ.dataEvento }} {{ occ.horaEvento }})</span>
+                </div>
+                <div class="history-item-actions no-print">
+                  <app-button
+                    icon="pi pi-copy"
+                    variant="secondary"
+                    appearance="text"
+                    size="small"
+                    tooltip="Copiar ocorrência"
+                    (clicked)="copyOccurrence(occ)"
+                  />
+                  <app-button
+                    icon="pi pi-trash"
+                    variant="danger"
+                    appearance="text"
+                    size="small"
+                    tooltip="Remover"
+                    (clicked)="storage.removerOcorrencia(occ.id)"
+                  />
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </p-card>
+
+    <!-- Relato Padronizado por Escopo (Layout Pronto) -->
+    <p-card styleClass="cftv-card print-section">
+      <div class="card-head">
+        <div class="card-title-group">
+          <i class="pi pi-file-check card-icon"></i>
+          <div>
+            <h2>Relato Padronizado por Escopo</h2>
+            <span class="card-sub">Monte relatos estruturados ou livres para envio imediato</span>
+          </div>
+        </div>
+        <app-button
+          label="Puxar Data/Hora"
+          icon="pi pi-download"
+          variant="secondary"
+          appearance="outlined"
+          size="small"
+          tooltip="Puxar data e horário da calculadora central"
+          (clicked)="pullDateTimeFromCalculator()"
+        />
+      </div>
+
+      <div class="stack-form no-print">
+        <div class="form-grid-2">
+          <app-select
+            label="Escopo do Relato"
+            [options]="scopeOptions"
+            [ngModel]="reportScope()"
+            (ngModelChange)="reportScope.set($event)"
+          />
+          <app-input
+            label="Nome do DVR / Câmera"
+            type="text"
+            placeholder="Ex.: DVR Portaria / Cam 03"
+            [ngModel]="reportDvrName()"
+            (ngModelChange)="reportDvrName.set($event)"
+          />
+        </div>
+
+        @if (reportScope() === 'livre') {
+          <app-input
+            label="Título / Escopo Personalizado (opcional)"
+            type="text"
+            placeholder="Deixe vazio para texto totalmente livre"
+            [ngModel]="reportCustomScope()"
+            (ngModelChange)="reportCustomScope.set($event)"
+          />
+        }
+
+        <div class="form-grid-2">
+          <app-input
+            label="Data em que o fato aconteceu"
+            type="text"
+            mask="dateBr"
+            placeholder="DD/MM/AAAA"
+            inputMode="numeric"
+            [maxLength]="10"
+            [ngModel]="reportEventDate()"
+            (ngModelChange)="reportEventDate.set($event)"
+          />
+          <app-input
+            label="Hora em que o fato aconteceu (HH:MM:SS)"
+            type="text"
+            mask="time"
+            placeholder="14:30:00"
+            inputMode="numeric"
+            [maxLength]="8"
+            [ngModel]="reportEventTime()"
+            (ngModelChange)="reportEventTime.set($event)"
+          />
+        </div>
+
+        <app-input
+          label="O que ocorreu (resumo curto)"
+          type="text"
+          placeholder="Ex.: Câmera sem imagem / Avaria no portão"
+          [ngModel]="reportWhatHappened()"
+          (ngModelChange)="reportWhatHappened.set($event)"
+        />
+
+        <app-input
+          label="Descrição (o que foi e como foi)"
+          type="textarea"
+          [rows]="3"
+          placeholder="Detalhe os fatos, sequência do ocorrido e observações..."
+          [ngModel]="reportDescription()"
+          (ngModelChange)="reportDescription.set($event)"
+        />
+      </div>
+
+      <div class="summary-preview-wrap">
+        <app-input
+          label="Pré-visualização do Relato (editável)"
+          type="textarea"
+          [rows]="7"
+          [ngModel]="activeReportText()"
+          (ngModelChange)="onReportTextChange($event)"
+        />
+
+        <div class="inline-actions no-print">
+          <app-button
+            label="Copiar Relato"
+            icon="pi pi-copy"
+            variant="primary"
+            (clicked)="copyReportText()"
+          />
+          <app-button
+            label="Enviar p/ Área de Cópia"
+            icon="pi pi-send"
+            variant="success"
+            appearance="outlined"
+            (clicked)="sendReportToCopyArea()"
+          />
+          <app-button
+            label="Salvar Relato"
+            icon="pi pi-save"
+            variant="secondary"
+            appearance="outlined"
+            (clicked)="saveReport()"
+          />
+          <app-button
+            label="Resetar"
+            icon="pi pi-refresh"
+            variant="secondary"
+            appearance="text"
+            size="small"
+            (clicked)="resetReportText()"
+          />
+        </div>
+      </div>
+
+      @if (storage.reports().length > 0) {
+        <div class="history-box">
+          <div class="history-header">
+            <h4>Relatos Salvos ({{ storage.reports().length }})</h4>
+            <div class="inline-actions no-print">
+              <app-button
+                label="Copiar Todos"
+                icon="pi pi-copy"
+                variant="secondary"
+                appearance="outlined"
+                size="small"
+                (clicked)="copyAllSavedReports()"
+              />
+              <app-button
+                label="Limpar"
+                icon="pi pi-trash"
+                variant="danger"
+                appearance="text"
+                size="small"
+                (clicked)="storage.limparRelatos()"
+              />
+            </div>
+          </div>
+
+          <ul class="history-list">
+            @for (rep of storage.reports(); track rep.id) {
+              <li class="history-item">
+                <div class="history-item-info">
+                  <strong>[{{ rep.escopoLabel }}] {{ rep.nomeDvr }}</strong>
+                  <span>{{ rep.criadoEm }} • Evento: {{ rep.dataEvento }} {{ rep.horaEvento }}</span>
+                </div>
+                <div class="history-item-actions no-print">
+                  <app-button
+                    icon="pi pi-copy"
+                    variant="secondary"
+                    appearance="text"
+                    size="small"
+                    tooltip="Copiar relato"
+                    (clicked)="copySavedReport(rep)"
+                  />
+                  <app-button
+                    icon="pi pi-trash"
+                    variant="danger"
+                    appearance="text"
+                    size="small"
+                    tooltip="Remover"
+                    (clicked)="storage.removerRelato(rep.id)"
+                  />
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </p-card>
+  </section>
+</div>
+
+<!-- Modal Adicionar / Editar Câmera (Reuso de app-dialog) -->
+<app-dialog
+  [(visible)]="cameraDialogOpen"
+  [title]="editingCameraId() ? 'Editar Câmera / DVR' : 'Adicionar Câmera / DVR'"
+  subtitle="Informe a data e a hora que aparecem AGORA na tela desta câmera para calcularmos o atraso ou adiantamento"
+  icon="pi-video"
+  width="36rem"
+>
+  <div class="dialog-form">
+    <app-input
+      label="Nome da Câmera / DVR"
+      type="text"
+      [required]="true"
+      placeholder="Ex.: DVR Portão Principal - Cam 01"
+      [ngModel]="formNome()"
+      (ngModelChange)="formNome.set($event)"
+    />
+
+    <div class="form-grid-2">
+      <app-input
+        label="Data exibida AGORA na câmera"
+        type="text"
+        mask="dateBr"
+        placeholder="DD/MM/AAAA"
+        inputMode="numeric"
+        [maxLength]="10"
+        [required]="true"
+        [ngModel]="formCamDate()"
+        (ngModelChange)="formCamDate.set($event)"
+        hint="Olhe no visor da câmera neste momento"
+      />
+      <app-input
+        label="Hora exibida AGORA na câmera"
+        type="text"
+        mask="time"
+        inputMode="numeric"
+        [required]="true"
+        placeholder="14:15:00"
+        [maxLength]="8"
+        [ngModel]="formCamTime()"
+        (ngModelChange)="formCamTime.set($event)"
+        [hint]="formCamTimeError() ?? 'Hora atual do relógio da câmera (pode estar atrasada/adiantada)'"
+      />
+    </div>
+
+    <div class="ref-capture-box">
+      <div class="ref-capture-header">
+        <span>Horário Real de AGORA (para comparar com a câmera)</span>
+        <app-button
+          label="Capturar Agora"
+          icon="pi pi-stopwatch"
+          variant="primary"
+          size="small"
+          (clicked)="captureReferenceNow()"
+        />
+      </div>
+      <div class="form-grid-2">
+        <app-input
+          label="Data real da leitura"
+          type="text"
+          mask="dateBr"
+          placeholder="DD/MM/AAAA"
+          inputMode="numeric"
+          [maxLength]="10"
+          [ngModel]="formRefDate()"
+          (ngModelChange)="formRefDate.set($event)"
+        />
+        <app-input
+          label="Hora real da leitura"
+          type="text"
+          mask="time"
+          placeholder="HH:MM:SS"
+          inputMode="numeric"
+          [maxLength]="8"
+          [ngModel]="formRefTime()"
+          (ngModelChange)="formRefTime.set($event)"
+        />
+      </div>
+      <div class="offset-preview">
+        <span>Diferença da câmera (negativo = atrasada, positivo = adiantada):</span>
+        <strong>{{ previewOffsetFormatted() }}</strong>
+      </div>
+      @if (previewAmPmWarning()) {
+        <div class="ampm-alert" role="alert">
+          <i class="pi pi-exclamation-triangle"></i>
+          <span>Atenção: desvio próximo de 12 horas (possível inversão AM/PM ou fuso).</span>
+        </div>
+      }
+    </div>
+
+    <div class="form-grid-3">
+      <app-input
+        label="Tolerância (seg)"
+        type="number"
+        [min]="0"
+        [max]="3600"
+        [maxFractionDigits]="0"
+        [ngModel]="formTolerance()"
+        (ngModelChange)="formTolerance.set($event ?? 15)"
+      />
+      <app-input
+        label="Dia da gravação que quer buscar (opc.)"
+        type="text"
+        mask="dateBr"
+        placeholder="DD/MM/AAAA"
+        inputMode="numeric"
+        [maxLength]="10"
+        [ngModel]="formDesiredDate()"
+        (ngModelChange)="formDesiredDate.set($event)"
+      />
+      <app-input
+        label="Hora da gravação que quer buscar (opc.)"
+        type="text"
+        mask="time"
+        placeholder="HH:MM:SS"
+        inputMode="numeric"
+        [maxLength]="8"
+        [ngModel]="formDesiredTime()"
+        (ngModelChange)="formDesiredTime.set($event)"
+        [hint]="formDesiredTimeError() ?? ''"
+      />
+    </div>
+  </div>
+
+  <div dialogFooter>
+    <app-button
+      label="Cancelar"
+      variant="secondary"
+      appearance="outlined"
+      (clicked)="cameraDialogOpen.set(false)"
+    />
+    <app-button
+      [label]="editingCameraId() ? 'Salvar Alterações' : 'Adicionar Câmera'"
+      icon="pi pi-check"
+      variant="primary"
+      (clicked)="saveCamera()"
+    />
+  </div>
+</app-dialog>
+
+<!-- Modal Conferência de Continuidade ("Ainda Está Batendo?") -->
+<app-dialog
+  [(visible)]="continuityDialogOpen"
+  title="Conferir Continuidade do DVR"
+  [subtitle]="continuityCamera()?.nome ?? ''"
+  icon="pi-check-square"
+  width="32rem"
+>
+  @if (continuityCamera(); as cam) {
+    <div class="dialog-form">
+      <div class="continuity-expected-box">
+        <span>O que o DVR deveria estar marcando AGORA:</span>
+        @if (continuityResult(); as res) {
+          <strong>{{ res.expectedDateBr }} {{ res.expectedTime }}</strong>
+        } @else {
+          <strong>Aguardando entrada válida</strong>
+        }
+      </div>
+
+      <div class="form-grid-2">
+        <app-input
+          label="Data que o DVR mostra AGORA"
+          type="text"
+          mask="dateBr"
+          placeholder="DD/MM/AAAA"
+          inputMode="numeric"
+          [maxLength]="10"
+          [ngModel]="continuityActualDate()"
+          (ngModelChange)="continuityActualDate.set($event)"
+        />
+        <app-input
+          label="Hora que o DVR mostra AGORA"
+          type="text"
+          mask="time"
+          placeholder="HH:MM:SS"
+          inputMode="numeric"
+          [maxLength]="8"
+          [ngModel]="continuityActualTime()"
+          (ngModelChange)="continuityActualTime.set($event)"
+        />
+      </div>
+
+      <div>
+        <app-button
+          label="Preencher com Hora Esperada"
+          icon="pi pi-sync"
+          variant="secondary"
+          appearance="outlined"
+          size="small"
+          (clicked)="fillContinuityWithExpected()"
+        />
+      </div>
+
+      @if (continuityResult(); as res) {
+        @if (res.withinTolerance) {
+          <div class="continuity-ok">
+            <i class="pi pi-check-circle"></i>
+            <div>
+              <strong>Horário batendo!</strong>
+              <p>Diferença de {{ res.diffFormatted }} dentro da tolerância de {{ cam.toleranciaSegundos }}s.</p>
+            </div>
+          </div>
+        } @else {
+          <div class="continuity-warn">
+            <i class="pi pi-exclamation-triangle"></i>
+            <div>
+              <strong>Fora da tolerância ({{ cam.toleranciaSegundos }}s)</strong>
+              <p>Diferença encontrada: <strong>{{ res.diffFormatted }}</strong>.</p>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  }
+
+  <div dialogFooter>
+    <app-button
+      label="Fechar"
+      variant="secondary"
+      appearance="outlined"
+      (clicked)="continuityDialogOpen.set(false)"
+    />
+    @if (continuityResult(); as res) {
+      @if (res.withinTolerance) {
+        <app-button
+          label="Confirmar Conferência"
+          icon="pi pi-check"
+          variant="primary"
+          (clicked)="confirmContinuityInTolerance()"
+        />
+      } @else {
+        <app-button
+          label="Manter Anterior"
+          variant="secondary"
+          appearance="outlined"
+          (clicked)="keepPreviousOffsetFromContinuity()"
+        />
+        <app-button
+          label="Atualizar Desvio"
+          icon="pi pi-refresh"
+          variant="primary"
+          (clicked)="updateOffsetFromContinuity()"
+        />
+      }
+    }
+  </div>
+</app-dialog>
+
+<!-- Modal Confirmação de Exclusão (Reuso de app-confirm-dialog) -->
+<app-confirm-dialog
+  [(visible)]="deleteDialogOpen"
+  tone="danger"
+  title="Excluir câmera?"
+  [message]="'Deseja remover ' + (cameraToDelete()?.nome ?? 'esta câmera') + ' da lista?'"
+  confirmLabel="Excluir"
+  (confirmed)="deleteCamera()"
+/>
+
+<app-confirm-dialog
+  [(visible)]="deleteAllDialogOpen"
+  tone="danger"
+  title="Remover câmeras selecionadas?"
+  [message]="'Deseja excluir permanentemente ' + activeCameraIds().length + ' câmera(s) selecionada(s)?'"
+  confirmLabel="Remover"
+  (confirmed)="deleteAllActiveCameras()"
+/>
